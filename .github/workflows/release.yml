@@ -1,0 +1,79 @@
+name: release
+
+# Triggered by tags of the form vX.Y.Z (e.g. v1.0.0).
+# The CLI version this release wraps is read from the VERSION file; it is an
+# implementation detail and is not encoded in the tag.
+#
+# Downloads CLI artifacts from the canonical CDN, packages platform-specific
+# MCPB bundles plus one platform-agnostic bundle, generates server.json (which
+# refers to the agnostic bundle), and publishes a GitHub release.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v6
+
+      - name: configure
+        id: configure
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"   # v1.0.0
+          VERSION="${TAG#v}"               # 1.0.0
+          CLI_VERSION="$( head -1 VERSION | cut -d/ -f2 )"  # 1.202606.4
+
+          echo "tag=${TAG}"                   >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}"           >> "$GITHUB_OUTPUT"
+          echo "cli_version=${CLI_VERSION}"   >> "$GITHUB_OUTPUT"
+
+      - name: build-mcpb
+        env:
+          MCPB_VERSION: ${{ steps.configure.outputs.version }}
+        run: bash scripts/build-mcpb.sh
+
+      - name: generate-server-json
+        env:
+          VERSION: ${{ steps.configure.outputs.version }}
+        run: |
+          python3 scripts/gen-server-json.py \
+            --version  "${VERSION}" \
+            --dist-dir dist \
+            --out      dist/server.json
+
+      - name: create-draft-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.configure.outputs.tag }}
+        run: |
+          gh release create "${TAG}" \
+            --draft \
+            --title "${TAG}"
+
+      - name: upload-artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.configure.outputs.tag }}
+        run: |
+          gh release upload "${TAG}" \
+            dist/*.mcpb \
+            dist/SHA256SUMS.txt \
+            dist/server.json
+
+      - name: publish-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.configure.outputs.tag }}
+        run: |
+          gh release edit "${TAG}" \
+            --draft=false \
+            --latest
