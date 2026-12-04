@@ -182,20 +182,32 @@ class RenderTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.tools = [
+            {"name": "fetch", "description": "Fetch a URL."},
             {"name": "convert_structured_data", "description": "Convert."},
             {"name": "validate_structured_data", "description": "Validate."},
+            {"name": "future_tool"},
         ]
         self.tools_path = os.path.join(self.tmp.name, "tools.json")
         manifest_gen.write_json(self.tools_path, self.tools)
 
-    def test_templates_do_not_hard_code_tools(self):
-        for name in ("manifest.json.tpl", os.path.join("agnostic", "manifest.json.tpl")):
-            path = os.path.join(SCRIPT_DIR, name)
-            with open(path, encoding="utf-8") as handle:
-                text = handle.read()
-            parsed = json.loads(text)
-            self.assertNotIn("{{", text)
-            self.assertNotIn("tools", parsed)
+    def test_template_does_not_hard_code_tools(self):
+        path = os.path.join(SCRIPT_DIR, "manifest.json.tpl")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        parsed = json.loads(text)
+        self.assertNotIn("{{", text)
+        self.assertNotIn("tools", parsed)
+        self.assertNotIn("long_description", parsed)
+
+    def assert_tool_descriptions(self, manifest):
+        description = manifest["long_description"]
+        for tool in self.tools:
+            line = f"- **{tool['name']}**"
+            if tool.get("description"):
+                line += f" — {tool['description']}"
+            self.assertIn(line, description.splitlines())
+        self.assertEqual(description.count("\n- **"), len(self.tools))
+        self.assertEqual(manifest["icon"], "favicon.png")
 
     def test_platform_manifest_uses_the_tool_list_and_binary(self):
         out = os.path.join(self.tmp.name, "manifest.json")
@@ -219,6 +231,10 @@ class RenderTest(unittest.TestCase):
         )
         self.assertEqual(manifest["server"]["mcp_config"]["args"], ["mcp"])
         self.assertEqual(manifest["tools"], self.tools)
+        self.assert_tool_descriptions(manifest)
+        self.assertNotIn("On first launch", manifest["long_description"])
+        self.assertEqual(manifest["server"]["type"], "binary")
+        self.assertNotIn("runtimes", manifest["compatibility"])
         keys = list(manifest)
         self.assertLess(keys.index("server"), keys.index("tools"))
         self.assertLess(keys.index("tools"), keys.index("user_config"))
@@ -270,8 +286,8 @@ class RenderTest(unittest.TestCase):
         os.mkdir(staging)
         code = manifest_gen.main([
             "agnostic",
-            "--template", os.path.join(SCRIPT_DIR, "agnostic", "manifest.json.tpl"),
-            "--package-template", os.path.join(SCRIPT_DIR, "agnostic", "package.json.tpl"),
+            "--template", os.path.join(SCRIPT_DIR, "manifest.json.tpl"),
+            "--package-template", os.path.join(SCRIPT_DIR, "launcher", "package.json.tpl"),
             "--staging", staging,
             "--version", "1.2.3",
             "--cli-version", "9.9.9",
@@ -285,6 +301,14 @@ class RenderTest(unittest.TestCase):
             package = json.load(handle)
         self.assertEqual(manifest["version"], "1.2.3")
         self.assertEqual(manifest["tools"], self.tools)
+        self.assert_tool_descriptions(manifest)
+        self.assertIn("On first launch", manifest["long_description"])
+        self.assertEqual(manifest["compatibility"]["runtimes"], {"node": ">=18"})
+        self.assertEqual(manifest["server"]["type"], "node")
+        self.assertEqual(manifest["server"]["entry_point"], "index.js")
+        self.assertEqual(manifest["server"]["mcp_config"]["command"], "node")
+        self.assertEqual(manifest["server"]["mcp_config"]["args"], ["${__dirname}/index.js"])
+        self.assertEqual(manifest["user_config"]["api_token"]["title"], "API Token")
         block = manifest["_meta"]["app.schemamarkup"]
         self.assertEqual(block["cliVersion"], "9.9.9")
         linux = block["artifacts"]["linux-amd64"]

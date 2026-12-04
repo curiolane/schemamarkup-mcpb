@@ -4,7 +4,7 @@
   "display_name": "Schema Markup",
   "version": "0.0.0",
   "description": "Validate and convert structured data (schema.org, JSON-LD, RDFa, Microdata).",
-  "long_description": "The Schema Markup MCP server exposes two tools:\n\n- **validate_structured_data** – validate a local document against schema.org rules and optional SEO targets (Google, Yandex).\n- **convert_structured_data** – convert a local document between JSON-LD, N-Triples, and Turtle formats.\n\nBoth tools read and write files on the local filesystem; they do not embed file bytes in the model's context window. An API token for schemamarkup.app is required.",
+  "icon": "favicon.png",
   "author": {
     "name": "Schema Markup",
     "url": "https://schemamarkup.app"
@@ -13,11 +13,11 @@
     "type": "git",
     "url": "https://github.com/curiolane/schemamarkup-mcpb.git"
   },
-  "homepage": "https://schemamarkup.app/agent-mcp",
+  "homepage": "https://schemamarkup.app/",
   "documentation": "https://schemamarkup.app/agent-mcp",
   "license": "UNLICENSED",
   "privacy_policies": ["https://www.curiolane.com/legal/privacy-policy"],
-  "keywords": ["structured data", "schema.org", "JSON-LD", "SEO", "RDFa", "Microdata"],
+  "keywords": ["structured data", "schema.org", "json-ld", "seo", "rdfa", "microdata"],
   "compatibility": {
     "platforms": ["darwin", "linux", "win32"]
   },
@@ -35,8 +35,9 @@
   "user_config": {
     "api_token": {
       "type": "string",
-      "title": "API Token",
-      "description": "Authentication token for the Schema Markup API (schemamarkup.app). Set via SCHEMAMARKUP_API_TOKEN env var.",
+      "title": "Access Token",
+      "default": "",
+      "description": "Optional authentication for paid features (see https://schemamarkup.app/api).",
       "sensitive": true,
       "required": false
     }

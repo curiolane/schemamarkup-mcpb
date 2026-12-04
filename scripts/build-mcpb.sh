@@ -13,9 +13,9 @@
 # MCPB_VERSION must be supplied; it is the version of this repository's
 # release and is independent of the CLI version.
 #
-# Manifest templates do not list tools. Once the CLI binary for this machine
-# is extracted, the build speaks MCP to it and copies tools/list into every
-# bundle manifest.
+# The manifest template does not list tools. Once the CLI binary for this machine
+# is extracted, the build speaks MCP to it and uses tools/list for the tools
+# and long description in every bundle manifest.
 #
 # Output is written to dist/ (gitignored).
 
@@ -158,6 +158,7 @@ for OS_ARCH in "${ORDERED[@]}"; do
   mkdir -p "${STAGING}"
 
   cp "${BINARY_TMP}" "${STAGING}/${BINARY}"
+  cp "${REPO_DIR}/favicon.png" "${STAGING}/favicon.png"
 
   python3 "${SCRIPT_DIR}/manifest_gen.py" platform \
     --template "${SCRIPT_DIR}/manifest.json.tpl" \
@@ -184,11 +185,12 @@ done
 AGNOSTIC_NAME="schemamarkup-mcpb-${MCPB_VERSION}"
 AGNOSTIC_STAGING="${DIST_DIR}/${AGNOSTIC_NAME}"
 mkdir -p "${AGNOSTIC_STAGING}"
-cp "${SCRIPT_DIR}/agnostic/index.js" "${AGNOSTIC_STAGING}/index.js"
+cp "${SCRIPT_DIR}/launcher/index.js" "${AGNOSTIC_STAGING}/index.js"
+cp "${REPO_DIR}/favicon.png" "${AGNOSTIC_STAGING}/favicon.png"
 
 python3 "${SCRIPT_DIR}/manifest_gen.py" agnostic \
-  --template "${SCRIPT_DIR}/agnostic/manifest.json.tpl" \
-  --package-template "${SCRIPT_DIR}/agnostic/package.json.tpl" \
+  --template "${SCRIPT_DIR}/manifest.json.tpl" \
+  --package-template "${SCRIPT_DIR}/launcher/package.json.tpl" \
   --staging "${AGNOSTIC_STAGING}" \
   --version "${MCPB_VERSION}" \
   --cli-version "${CLI_VERSION}" \

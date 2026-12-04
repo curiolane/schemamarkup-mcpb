@@ -75,6 +75,10 @@ def main() -> None:
         "name": SERVER_NAME,
         "title": SERVER_TITLE,
         "description": SERVER_DESCRIPTION,
+        "repository": {
+            "url": f"https://github.com/{GITHUB_REPO}",
+            "source": "github",
+        },
         "version": args.version,
         "packages": packages,
     }

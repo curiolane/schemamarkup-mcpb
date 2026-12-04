@@ -5,8 +5,8 @@
 //
 // Reads the sibling manifest.json, selects the CLI archive for this process's
 // platform and architecture, downloads it into a local cache when the
-// verified bytes are not already there, and execs that CLI's `mcp` subcommand
-// with stdin/stdout/stderr inherited so the host's stdio pipe reaches the CLI.
+// verified bytes are not already there, and runs that CLI's `mcp` subcommand,
+// relaying stdin/stdout while keeping diagnostics on stderr.
 //
 // Uses only Node.js built-ins. Diagnostic output goes to stderr; stdout is
 // reserved for the MCP protocol.
@@ -399,7 +399,7 @@ function launch(bin) {
     let child;
     try {
       child = spawn(bin, ['mcp'], {
-        stdio: 'inherit',
+        stdio: ['pipe', 'pipe', 'inherit'],
         env: process.env,
         windowsHide: true,
       });
@@ -408,6 +408,11 @@ function launch(bin) {
       return;
     }
     child.on('error', reject);
+    process.stdin.pipe(child.stdin);
+    child.stdout.pipe(process.stdout);
+    child.stdin.on('error', (err) => {
+      if (err.code !== 'EPIPE') reject(err);
+    });
     const forward = (signal) => {
       if (child.exitCode === null && child.signalCode === null) child.kill(signal);
     };
@@ -425,7 +430,17 @@ function launch(bin) {
   });
 }
 
+function dropUnexpandedPlaceholders(env) {
+  for (const key of Object.keys(env)) {
+    if (/^SCHEMAMARKUP_/.test(key) && /^\$\{[^}]*\}$/.test(env[key])) {
+      console.error('schemamarkup-mcpb: ignoring unexpanded placeholder in ' + key);
+      delete env[key];
+    }
+  }
+}
+
 async function main() {
+  dropUnexpandedPlaceholders(process.env);
   const manifestPath = path.join(__dirname, 'manifest.json');
   const meta = readManifest(manifestPath);
   const selected = selectArtifact(meta, process.platform, process.arch);
@@ -435,7 +450,7 @@ async function main() {
   process.exit(code);
 }
 
-if (require.main === module) {
+if (require.main === module || process.type === 'utility') {
   main().catch((err) => {
     console.error('schemamarkup-mcpb: ' + (err && err.message ? err.message : err));
     process.exit(1);
@@ -456,4 +471,5 @@ module.exports = {
   cachedBinary,
   materialize,
   launch,
+  dropUnexpandedPlaceholders,
 };

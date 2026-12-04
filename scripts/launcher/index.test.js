@@ -77,6 +77,33 @@ test('cache directory follows the platform convention', () => {
   );
 });
 
+test('drops unexpanded Schema Markup environment placeholders', () => {
+  const env = {
+    SCHEMAMARKUP_API_TOKEN: '${user_config.api_token}',
+    SCHEMAMARKUP_OTHER: '${unexpanded}',
+    SCHEMAMARKUP_MCP_CACHE: '/var/cache/schemamarkup',
+    OTHER_SETTING: '${user_config.value}',
+    SCHEMAMARKUP_PARTIAL: 'prefix-${value}',
+  };
+  const originalError = console.error;
+  const warnings = [];
+  console.error = (message) => warnings.push(message);
+  try {
+    launcher.dropUnexpandedPlaceholders(env);
+  } finally {
+    console.error = originalError;
+  }
+  assert.deepStrictEqual(env, {
+    SCHEMAMARKUP_MCP_CACHE: '/var/cache/schemamarkup',
+    OTHER_SETTING: '${user_config.value}',
+    SCHEMAMARKUP_PARTIAL: 'prefix-${value}',
+  });
+  assert.deepStrictEqual(warnings, [
+    'schemamarkup-mcpb: ignoring unexpanded placeholder in SCHEMAMARKUP_API_TOKEN',
+    'schemamarkup-mcpb: ignoring unexpanded placeholder in SCHEMAMARKUP_OTHER',
+  ]);
+});
+
 test('selects the artifact embedded in manifest.json', () => {
   const meta = {
     artifacts: {
@@ -279,7 +306,7 @@ test('stdio pipe reaches the cached CLI mcp subcommand', async () => {
   fs.writeFileSync(path.join(home, 'manifest.json'), JSON.stringify(manifest));
   const cache = path.join(dir, 'cache');
 
-  const first = await runBundle(home, cache, 'ping\n');
+  const first = await runBundle(home, cache, 'ping\n', true);
   assert.strictEqual(first.code, 0);
   assert.strictEqual(first.stdout, 'ping\n');
   assert.match(first.stderr, /downloading/);
@@ -291,9 +318,16 @@ test('stdio pipe reaches the cached CLI mcp subcommand', async () => {
   assert.doesNotMatch(second.stderr, /downloading/);
 });
 
-function runBundle(home, cache, stdin) {
-  const child = spawn(process.execPath, [path.join(home, 'index.js')], {
-    env: Object.assign({}, process.env, { SCHEMAMARKUP_MCP_CACHE: cache }),
+function runBundle(home, cache, stdin, utilityProcess) {
+  const entry = path.join(home, 'index.js');
+  const args = utilityProcess
+    ? ['-e', 'process.type = "utility"; require(' + JSON.stringify(entry) + ')']
+    : [entry];
+  const child = spawn(process.execPath, args, {
+    env: Object.assign({}, process.env, {
+      SCHEMAMARKUP_MCP_CACHE: cache,
+      SCHEMAMARKUP_API_TOKEN: '${user_config.api_token}',
+    }),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let stdout = '';

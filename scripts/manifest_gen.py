@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build MCPB manifests from templates and the CLI's live MCP tool list.
+"""Build MCPB manifests from a template and the CLI's live MCP tool list.
 
-The checked-in manifest templates describe the bundle. They do not list tools.
+The checked-in manifest template describes the bundle. It does not list tools.
 At build time this script starts the Schema Markup CLI for the machine running
 the build (`schemamarkup mcp`) and copies `tools/list` into every manifest.
 MCPB manifest tools only allow a name and an optional description, so protocol
@@ -286,6 +286,20 @@ def place_tools(manifest, tools):
     return placed
 
 
+def long_description(tools, launcher=False):
+    lines = ["The Schema Markup MCP server provides these tools:", ""]
+    for tool in tools:
+        description = tool.get("description")
+        lines.append(f"- **{tool['name']}**" + (f" — {description}" if description else ""))
+    lines.extend(["", "Once enabled, configure a Developer API Access Token if you will be using any optional, paid features."])
+    if launcher:
+        lines.extend([
+            "",
+            "On first launch this bundle downloads the Schema Markup CLI for the current platform and caches it for later runs.",
+        ])
+    return "\n".join(lines)
+
+
 def _require_text(value, label):
     if not isinstance(value, str) or not value or value != value.strip():
         raise ManifestError(f"{label} must be a non-empty string")
@@ -303,6 +317,7 @@ def render_platform(template_path, version, binary, tools):
     if not isinstance(config, dict):
         raise ManifestError("manifest template is missing server.mcp_config")
     manifest["version"] = version
+    manifest["long_description"] = long_description(tools)
     server["entry_point"] = binary
     config["command"] = "${__dirname}/" + binary
     config["args"] = ["mcp"]
@@ -359,13 +374,22 @@ def render_agnostic(template_path, version, cli_version, metadata, tools):
     version = _require_text(version, "version")
     cli_version = _require_text(cli_version, "cli version")
     manifest = _load_json(template_path)
-    meta = manifest.get("_meta")
-    block = meta.get(META_KEY) if isinstance(meta, dict) else None
-    if not isinstance(block, dict):
-        raise ManifestError(f"manifest template is missing _meta.{META_KEY}")
+    server = manifest.get("server")
+    config = server.get("mcp_config") if isinstance(server, dict) else None
+    if not isinstance(config, dict):
+        raise ManifestError("manifest template is missing server.mcp_config")
     manifest["version"] = version
-    block["cliVersion"] = cli_version
-    block["artifacts"] = artifacts_from_metadata(metadata)
+    manifest["long_description"] = long_description(tools, launcher=True)
+    manifest["compatibility"]["runtimes"] = {"node": ">=18"}
+    server["type"] = "node"
+    server["entry_point"] = "index.js"
+    config["command"] = "node"
+    config["args"] = ["${__dirname}/index.js"]
+    manifest["user_config"]["api_token"]["title"] = "API Token"
+    manifest.setdefault("_meta", {})[META_KEY] = {
+        "cliVersion": cli_version,
+        "artifacts": artifacts_from_metadata(metadata),
+    }
     return place_tools(manifest, tools)
 
 
